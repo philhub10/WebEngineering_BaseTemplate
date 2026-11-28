@@ -17,6 +17,7 @@ import { authPlugin } from './plugins/auth.js';
 import { configPlugin } from './plugins/config.js';
 import { corsPlugin } from './plugins/cors.js';
 import { dbPlugin } from './plugins/db.js';
+import { httpCachePlugin } from './plugins/http-cache.js';
 import { rateLimitPlugin } from './plugins/rate-limit.js';
 import { repositoriesPlugin } from './plugins/repositories.js';
 import { sessionPlugin } from './plugins/session.js';
@@ -105,6 +106,7 @@ export function buildApp(
   void app.register(dbPlugin);
   void app.register(repositoriesPlugin, { repos: dependencies.repos });
   void app.register(securityHeadersPlugin);
+  void app.register(httpCachePlugin);
   void app.register(rateLimitPlugin);
   void app.register(sessionPlugin);
   void app.register(authPlugin);

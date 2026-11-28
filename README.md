@@ -995,7 +995,70 @@ Give `GET /api/bears` and `GET /api/bears/:id` a `Cache-Control` policy (for exa
 
 **Done:** a repeated request to `/api/bears` with `If-None-Match` returns 304; a data change produces a new ETag; authenticated responses are never stored by a shared cache.
 
+200 OK with `cache-control: public, max-age=60, stale-while-revalidate=300` and an `etag`:
+```bash
+curl -s -D - -o /dev/null localhost:3000/api/bears
+```
+
+304 Not Modified, no body (sends the ETag from the first request back):
+```bash
+ETAG=$(curl -s -D - -o /dev/null localhost:3000/api/bears | grep -i '^etag' | cut -d' ' -f2 | tr -d '\r'); curl -i localhost:3000/api/bears -H "if-none-match: $ETAG"
+```
+
+200 OK with `cache-control: private, no-cache` and an `etag` for the comments:
+```bash
+curl -s -D - -o /dev/null localhost:3000/api/bears/ursus-arctos/comments
+```
+Lena registers (a 409 if she exists is fine) and logs in, the session cookie lands in `lena.txt`:
+```bash
+curl -s -X POST localhost:3000/api/auth/register -H 'content-type: application/json' -d '{"email":"lena@example.org","password":"correct horse battery staple"}' > /dev/null; curl -s -c lena.txt -X POST localhost:3000/api/auth/login -H 'content-type: application/json' -d '{"email":"lena@example.org","password":"correct horse battery staple"}'
+```
+
+New ETag after a data change (prints the comments ETag, writes a comment, prints it again):
+```bash
+curl -s -D - -o /dev/null localhost:3000/api/bears/ursus-arctos/comments | grep -i '^etag'; curl -s -b lena.txt -X POST localhost:3000/api/bears/ursus-arctos/comments -H 'content-type: application/json' -d '{"author":"Lena","text":"New ETag"}' > /dev/null; curl -s -D - -o /dev/null localhost:3000/api/bears/ursus-arctos/comments | grep -i '^etag'
+```
+
+`cache-control: private, no-store` behind a login:
+```bash
+curl -i -b lena.txt localhost:3000/api/auth/me
+```
+
+`cache-control: private, no-store` for an error on a public route, no `etag`:
+```bash
+curl -i localhost:3000/api/bears/teddy-bear
+```
+
 **Theory question:** Freshness versus validation, private versus public caches, `no-store` versus `no-cache`, and what `Vary` is for. Map the client-side strategies from the PWA unit (cache first, network first, stale-while-revalidate) to server headers.
+
+> **Answer:**
+>
+> **Freshness vs. validation:**
+> * **Freshness:** while a response is younger than `max-age`, a cache answers from its copy without asking the server. No request at all.
+> * **Validation:** once the copy is stale, the cache asks the server whether it is still current (`If-None-Match` with the ETag, or `If-Modified-Since`). Unchanged: `304` without a body, the copy is fresh again. Changed: `200` with the new body.
+> * Freshness saves the round trip, validation saves only the bytes.
+>
+> **Private vs. public caches:**
+> * **Private:** the user's own browser cache. `private` allows only this cache.
+> * **Public (shared):** a proxy or CDN that serves one copy to many users. `public` allows it.
+> * Anything personal must be `private`, or a CDN could serve Anna's `/api/auth/me` to Ben.
+>
+> **`no-store` vs. `no-cache`:**
+> * **`no-store`:** never write it to any cache. For secrets and personal data (`/api/auth/*`).
+> * **`no-cache`:** may be stored, but must be validated before every reuse.
+>
+> **`Vary`:** a cache normally finds its copy by the URL alone. Sometimes the same URL gives different answers, depending on a request header. `Vary` names that header, and the cache then keeps one copy per value.
+>
+> **PWA strategies mapped to server headers:**
+>
+> | Service worker strategy | Server header |
+> |---|---|
+> | Cache only | `max-age=31536000, immutable` on a hashed URL |
+> | Cache first | long `max-age`; a new URL when the content changes |
+> | Stale-while-revalidate | `max-age=60, stale-while-revalidate=300` (our bears) |
+> | Network first, fall back to cache | `no-cache` + ETag (our comments); `stale-if-error` for the fallback |
+> | Network only | `no-store` (our auth routes) |
+
 
 #### Task 2: Server-side cache for the upstream
 

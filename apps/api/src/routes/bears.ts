@@ -13,6 +13,7 @@ export const bearRoutes: FastifyPluginCallback = (app, _options, done) => {
   api.get(
     '/api/bears',
     {
+      config: { cache: 'public' },
       schema: {
         querystring: BearsQuery,
         response: { [OK]: z.array(Bear), ...problemResponses },
@@ -26,6 +27,7 @@ export const bearRoutes: FastifyPluginCallback = (app, _options, done) => {
   api.get(
     '/api/bears/:id',
     {
+      config: { cache: 'public' },
       schema: {
         params: z.object({ id: BearId }),
         response: { [OK]: Bear, ...problemResponses },

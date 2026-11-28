@@ -30,6 +30,7 @@ export const commentRoutes: FastifyPluginCallback = (app, _options, done) => {
   api.get(
     '/api/bears/:id/comments',
     {
+      config: { cache: 'revalidate' },
       schema: {
         params: z.object({ id: BearId }),
         querystring: CommentsQuery,
