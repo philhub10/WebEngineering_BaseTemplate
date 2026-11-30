@@ -6,6 +6,7 @@ import type { CommentEvent } from '../../schemas/comment-event.js';
 import type { CommentEventRepository } from '../comment-event-repository.js';
 
 const STEP = 1;
+const NO_EVENTS = 0;
 
 export class DrizzleCommentEventRepository implements CommentEventRepository {
   constructor(private readonly db: Executor) {}
@@ -41,5 +42,13 @@ export class DrizzleCommentEventRepository implements CommentEventRepository {
       bearId: row.bearId,
       seq: row.seq,
     }));
+  }
+
+  async latestSeq(bearId: string): Promise<number> {
+    const [bear] = await this.db
+      .select({ seq: bears.eventSeq })
+      .from(bears)
+      .where(eq(bears.id, bearId));
+    return bear?.seq ?? NO_EVENTS;
   }
 }

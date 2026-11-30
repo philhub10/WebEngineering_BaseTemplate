@@ -12,6 +12,10 @@ export class CommentBus {
     this.emitter.emit(event.bearId, event);
   }
 
+  listenerCount(bearId: string): number {
+    return this.emitter.listenerCount(bearId);
+  }
+
   subscribe(bearId: string, listener: CommentListener): () => void {
     this.emitter.on(bearId, listener);
     return () => {

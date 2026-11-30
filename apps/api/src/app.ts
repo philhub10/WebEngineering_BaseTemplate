@@ -25,11 +25,13 @@ import { rateLimitPlugin } from './plugins/rate-limit.js';
 import { repositoriesPlugin } from './plugins/repositories.js';
 import { sessionPlugin } from './plugins/session.js';
 import { securityHeadersPlugin } from './plugins/security-headers.js';
+import { ssePlugin } from './plugins/sse.js';
 import { swaggerPlugin } from './plugins/swagger.js';
 import { PROBLEM_CONTENT_TYPE, problem, toProblem } from './problem.js';
 import type { Repos } from './repositories/index.js';
 import { authRoutes } from './routes/auth.js';
 import { bearRoutes } from './routes/bears.js';
+import { commentStreamRoutes } from './routes/comment-stream.js';
 import { commentRoutes } from './routes/comments.js';
 import { debugRoutes } from './routes/debug.js';
 import { healthRoutes } from './routes/health.js';
@@ -122,11 +124,13 @@ export function buildApp(
   void app.register(authPlugin);
   void app.register(corsPlugin);
   void app.register(swaggerPlugin);
+  void app.register(ssePlugin);
   void app.register(healthRoutes);
   void app.register(metricsRoutes);
   void app.register(authRoutes);
   void app.register(bearRoutes);
   void app.register(commentRoutes);
+  void app.register(commentStreamRoutes);
   void app.register(debugRoutes);
   return app;
 }
