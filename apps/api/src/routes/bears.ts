@@ -20,7 +20,11 @@ export const bearRoutes: FastifyPluginCallback = (app, _options, done) => {
       },
     },
     async (request) => {
-      return await loadBears(app.repos.bears, request.query.q);
+      return await loadBears(
+        app.repos.bears,
+        app.bearListCache,
+        request.query.q
+      );
     }
   );
 

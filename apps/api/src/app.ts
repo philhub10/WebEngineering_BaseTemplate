@@ -14,6 +14,7 @@ import {
 } from '@fastify/type-provider-zod';
 import { z } from 'zod';
 import { authPlugin } from './plugins/auth.js';
+import { bearCachePlugin } from './plugins/bear-cache.js';
 import { configPlugin } from './plugins/config.js';
 import { corsPlugin } from './plugins/cors.js';
 import { dbPlugin } from './plugins/db.js';
@@ -30,6 +31,7 @@ import { bearRoutes } from './routes/bears.js';
 import { commentRoutes } from './routes/comments.js';
 import { debugRoutes } from './routes/debug.js';
 import { healthRoutes } from './routes/health.js';
+import { metricsRoutes } from './routes/metrics.js';
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const NOT_FOUND = 404;
@@ -105,6 +107,7 @@ export function buildApp(
   void app.register(configPlugin);
   void app.register(dbPlugin);
   void app.register(repositoriesPlugin, { repos: dependencies.repos });
+  void app.register(bearCachePlugin);
   void app.register(securityHeadersPlugin);
   void app.register(httpCachePlugin);
   void app.register(rateLimitPlugin);
@@ -113,6 +116,7 @@ export function buildApp(
   void app.register(corsPlugin);
   void app.register(swaggerPlugin);
   void app.register(healthRoutes);
+  void app.register(metricsRoutes);
   void app.register(authRoutes);
   void app.register(bearRoutes);
   void app.register(commentRoutes);

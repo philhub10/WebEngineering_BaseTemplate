@@ -1066,6 +1066,23 @@ Put an in-process cache (TTL and maximum size, for example `lru-cache`) in front
 
 **Done:** the README shows requests per second and p99 latency before and after; a counter proves one upstream call for 50 parallel cold requests; `/metrics` shows hits and misses.
 
+**Measurement** (`podman compose up --build`, same laptop and data for both runs, one 20 s run each without a warm-up run; "before" is the code without the cache):
+```bash
+npx autocannon -c 50 -d 20 http://localhost:3000/api/bears
+```
+
+| `GET /api/bears` | Before (no cache) | After (cache) |
+|---|---|---|
+| Requests/s (avg) | 7,756 | 14,200 |
+| Latency p50 | 5 ms | 3 ms |
+| Latency p99 | 13 ms | 7 ms |
+| Requests in 20 s | 155k | 284k |
+
+`/metrics` right after the "after" run:
+```json
+{"bearListCache":{"hits":284016,"misses":24,"loads":1,"size":1,"generation":1}}
+```
+
 **Theory question:** Cache-aside versus read-through, TTL versus event-based invalidation, and the cache stampede problem. When would you move the cache to Redis, and what changes for cache keys and invalidation with several API instances?
 
 #### Task 3: Live comments with Server-Sent Events
