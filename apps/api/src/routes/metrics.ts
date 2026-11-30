@@ -12,6 +12,7 @@ const CacheStats = z.object({
 
 const Metrics = z.object({
   bearListCache: CacheStats,
+  wikipediaCache: CacheStats,
 });
 
 export const metricsRoutes: FastifyPluginCallback = (app, _options, done) => {
@@ -19,6 +20,7 @@ export const metricsRoutes: FastifyPluginCallback = (app, _options, done) => {
 
   api.get('/metrics', { schema: { response: { '2xx': Metrics } } }, () => ({
     bearListCache: app.bearListCache.stats(),
+    wikipediaCache: app.wikipediaCache.stats(),
   }));
 
   done();

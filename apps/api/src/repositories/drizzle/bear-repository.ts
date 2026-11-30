@@ -1,4 +1,5 @@
 import { asc, eq, ilike, sql } from 'drizzle-orm';
+import { BEARS_CHANGED_CHANNEL } from '../../db/bears-changed.js';
 import type { Executor } from '../../db/client.js';
 import { bears } from '../../db/schema.js';
 import type { Bear } from '../../schemas/bear.js';
@@ -55,5 +56,7 @@ export class DrizzleBearRepository implements BearRepository {
           fetchedAt: sql`now()`,
         },
       });
+    // Every API instance invalidates its cache (inside a transaction: on commit).
+    await this.db.execute(sql`SELECT pg_notify(${BEARS_CHANGED_CHANNEL}, '')`);
   }
 }

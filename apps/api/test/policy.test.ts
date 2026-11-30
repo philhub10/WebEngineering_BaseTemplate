@@ -8,7 +8,7 @@ const mod: Actor = { id: 'mod', role: 'moderator' };
 const lenasComment = { authorId: 'lena' };
 const legacyComment = { authorId: null };
 
-// The whole matrix without HTTP: four actors times three actions.
+// The whole matrix without HTTP: every actor and action.
 describe('policy', () => {
   it.each<[string, Action, string, Actor | null]>([
     ['anonymous', 'comment:create', 'unauthenticated', null],
@@ -23,6 +23,9 @@ describe('policy', () => {
     ['moderator', 'comment:create', 'allow', mod],
     ['moderator', 'comment:report', 'allow', mod],
     ['moderator', 'comment:delete', 'allow', mod],
+    ['anonymous', 'bears:refresh', 'unauthenticated', null],
+    ['user', 'bears:refresh', 'forbidden', lena],
+    ['moderator', 'bears:refresh', 'allow', mod],
   ])('%s, %s -> %s', (_name, action, verdict, actor) => {
     expect(can(actor, action, lenasComment)).toBe(verdict);
   });

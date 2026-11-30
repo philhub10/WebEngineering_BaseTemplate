@@ -68,8 +68,8 @@ function parseBearRows(wikitext: string): BearRow[] {
   return rows;
 }
 
-// Fetches the bears from Wikipedia, in the order of the page. Only used by the
-// seed script (npm run db:seed); the API itself reads from the database.
+// Fetches the bears from Wikipedia, in the order of the page. Used by the seed
+// script and POST /api/bears/refresh; GET /api/bears reads from the database.
 export async function fetchBearsFromWikipedia(config: Env): Promise<Bear[]> {
   const wikitext = await fetchUrsidsWikitext(config);
   const rows = parseBearRows(wikitext);

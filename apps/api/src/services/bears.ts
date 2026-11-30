@@ -20,6 +20,18 @@ export function onBearsChanged(cache: Cache<Bear[]>): void {
   cache.invalidate();
 }
 
+// Cache-aside in front of Wikipedia: concurrent refreshes share one fetch.
+export async function refreshBears(
+  bears: BearRepository,
+  caches: { wikipedia: Cache<Bear[]>; list: Cache<Bear[]> },
+  fetchBears: () => Promise<Bear[]>
+): Promise<number> {
+  const fetched = await caches.wikipedia.get('ursids', fetchBears);
+  await bears.upsertMany(fetched);
+  onBearsChanged(caches.list); // this instance at once, the others via NOTIFY
+  return fetched.length;
+}
+
 export async function loadBear(
   bears: BearRepository,
   id: string

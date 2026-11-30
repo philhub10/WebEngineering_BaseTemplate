@@ -1,9 +1,13 @@
 import type { FastifyPluginCallback } from 'fastify';
 import type { ZodTypeProvider } from '@fastify/type-provider-zod';
 import { z } from 'zod';
+import { authorize } from '../auth/authorize.js';
+import { requireAuth } from '../plugins/auth.js';
 import { Bear, BearId, BearsQuery } from '../schemas/bear.js';
+import { NoBody } from '../schemas/no-body.js';
 import { problemResponses } from '../schemas/problem.js';
-import { loadBear, loadBears } from '../services/bears.js';
+import { loadBear, loadBears, refreshBears } from '../services/bears.js';
+import { fetchBearsFromWikipedia } from '../services/wikipedia-bears.js';
 
 const OK = 200;
 
@@ -39,6 +43,28 @@ export const bearRoutes: FastifyPluginCallback = (app, _options, done) => {
     },
     async (request) => {
       return await loadBear(app.repos.bears, request.params.id);
+    }
+  );
+
+  api.post(
+    '/api/bears/refresh',
+    {
+      preHandler: [requireAuth, authorize('bears:refresh')],
+      schema: {
+        body: NoBody,
+        response: {
+          [OK]: z.object({ count: z.number().int() }),
+          ...problemResponses,
+        },
+      },
+    },
+    async () => {
+      const count = await refreshBears(
+        app.repos.bears,
+        { wikipedia: app.wikipediaCache, list: app.bearListCache },
+        async () => await fetchBearsFromWikipedia(app.config)
+      );
+      return { count };
     }
   );
 

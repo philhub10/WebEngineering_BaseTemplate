@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 import { authPlugin } from './plugins/auth.js';
 import { bearCachePlugin } from './plugins/bear-cache.js';
+import { bearsChangedPlugin } from './plugins/bears-changed.js';
 import { configPlugin } from './plugins/config.js';
 import { corsPlugin } from './plugins/cors.js';
 import { dbPlugin } from './plugins/db.js';
@@ -108,6 +109,10 @@ export function buildApp(
   void app.register(dbPlugin);
   void app.register(repositoriesPlugin, { repos: dependencies.repos });
   void app.register(bearCachePlugin);
+  // Only the real database can LISTEN.
+  void app.register(bearsChangedPlugin, {
+    enabled: dependencies.repos === undefined,
+  });
   void app.register(securityHeadersPlugin);
   void app.register(httpCachePlugin);
   void app.register(rateLimitPlugin);

@@ -1083,7 +1083,44 @@ npx autocannon -c 50 -d 20 http://localhost:3000/api/bears
 {"bearListCache":{"hits":284016,"misses":24,"loads":1,"size":1,"generation":1}}
 ```
 
+**Setup** (`src/cache/cache.ts`, `src/plugins/bear-cache.ts`):
+* `bearListCache`: in front of the bear list query, key `list:q=<lowercased query>`, max 500 entries, TTL 60 s ± 10 % jitter.
+* `wikipediaCache`: in front of the Wikipedia fetch, one entry, TTL 5 min, used by `POST /api/bears/refresh` (moderators only).
+* Coalescing: concurrent misses for one key await the same promise; a failed load caches nothing.
+* Invalidation: a generation counter in the key. Every write to the bears (`upsertMany`, used by seed and refresh) sends `NOTIFY bears_changed`; the API listens and bumps the generation.
+
+50 parallel cold requests, one load:
+```bash
+seq 50 | xargs -P 50 -I{} curl -s -o /dev/null localhost:3000/api/bears; curl -s localhost:3000/metrics
+```
+```json
+{
+  "bearListCache": { "hits": 41, "misses": 9, "loads": 1, "size": 1, "generation": 1 },
+  "wikipediaCache": { "hits": 0, "misses": 0, "loads": 0, "size": 0, "generation": 1 }
+}
+```
+`hits + misses` is 50: the 9 misses arrived while the first load ran and joined it, the 41 hits came after. `loads: 1` proves the coalescing.
+
+Invalidation by the seed (another process), `generation` goes from 1 to 2:
+```bash
+npm run db:seed; curl -s localhost:3000/metrics
+```
+```json
+{
+  "bearListCache": { "hits": 41, "misses": 9, "loads": 1, "size": 1, "generation": 2 },
+  "wikipediaCache": { "hits": 0, "misses": 0, "loads": 0, "size": 0, "generation": 1 }
+}
+```
+
 **Theory question:** Cache-aside versus read-through, TTL versus event-based invalidation, and the cache stampede problem. When would you move the cache to Redis, and what changes for cache keys and invalidation with several API instances?
+
+> **Answer:**
+>
+> * **Cache-aside vs. read-through:** with cache-aside the service loads on a miss and stores the result (`loadBears`). With read-through the cache has its own loader and loads by itself.
+> * **TTL vs. event-based:** a TTL needs no coupling but allows stale data up to the TTL. Event-based invalidation is almost instant, but every writer must know the keys. In this project: `NOTIFY` bumps the generation, the TTL is the safety net.
+> * **Stampede:** many requests miss at once and all hit the database. Coalescing lets only the first one load.
+> * **Redis:** when several instances must share the data, it outgrows memory, or the cache must survive a deploy.
+> * **Several instances:** in-process, each instance has its own cache and needs its own invalidation. With Redis there is one copy, and the generation lives in Redis too; keys hold nothing instance-specific.
 
 #### Task 3: Live comments with Server-Sent Events
 
