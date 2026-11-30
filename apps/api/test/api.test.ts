@@ -77,7 +77,11 @@ describe('comments', () => {
       method: 'GET',
       url: '/api/bears/ursus-arctos/comments',
     });
-    expect(list.json()).toEqual({ items: [comment], nextCursor: null });
+    expect(list.json()).toEqual({
+      items: [comment],
+      nextCursor: null,
+      eventSeq: 1,
+    });
   });
 
   it('answers 400 for an empty text', async () => {

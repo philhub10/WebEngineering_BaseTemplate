@@ -1128,7 +1128,40 @@ Add `GET /api/bears/:id/comments/stream` (`text/event-stream`) that pushes `comm
 
 **Done:** a comment posted in one browser window appears in a second window within a second; after an API restart the second window reconnects and catches up.
 
+Two terminals: the stream, then a new comment (Lena logged in as in Playground 7 Task 1):
+```bash
+curl -N localhost:3000/api/bears/ursus-arctos/comments/stream
+```
+```bash
+curl -s -b lena.txt -X POST localhost:3000/api/bears/ursus-arctos/comments -H 'content-type: application/json' -d '{"author":"Lena","text":"Live!"}'
+```
+```
+retry: 3000
+
+id: 7
+event: comment.created
+data: {"id":"...","bearId":"ursus-arctos","authorId":"...","author":"Lena","text":"Live!",...}
+
+: heartbeat
+```
+
+Catch up from an id:
+```bash
+curl -N -H 'Last-Event-ID: 0' localhost:3000/api/bears/ursus-arctos/comments/stream
+```
+
 **Theory question:** Compare polling, long polling, SSE and WebSockets and justify SSE for this case. What does ordering per entity mean, how does the server deal with a slow consumer (backpressure), and why does the in-process bus stop working with two API instances?
+
+> **Answer:**
+>
+> * **Polling:** a `GET` every N seconds. Simple, but requests without news and up to N seconds delay.
+> * **Long polling:** the server holds the `GET` until there is news, then the client asks again. Works everywhere, but one request per event.
+> * **SSE:** one HTTP response that never ends, server to client only. `EventSource` reconnects by itself and sends `Last-Event-ID`.
+> * **WebSockets:** a full-duplex channel after an upgrade. For chat, games, cursors; reconnect and resync must be built by hand.
+> * **Why SSE:** comments only flow from the server to the client; writing stays a `POST` with validation and auth. SSE is plain HTTP and brings reconnect and resync.
+> * **Ordering per entity:** the events of one bear arrive in commit order without gaps; across bears there is no order.
+> * **Slow consumer:** `res.write` buffers what the socket can't take. Above 1 MiB the server cuts the connection instead of buffering forever; the client reconnects and catches up.
+> * **Two instances:** the bus is an `EventEmitter` in one process. A comment posted to instance A is only pushed to streams on A. Fix: publish after commit to a shared channel (PostgreSQL `LISTEN`/`NOTIFY`, Redis pub/sub) that every instance listens to.
 
 #### Task 4: Background jobs with a PostgreSQL queue
 

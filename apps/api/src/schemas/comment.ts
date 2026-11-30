@@ -50,6 +50,7 @@ export type CommentsQuery = z.infer<typeof CommentsQuery>;
 export const CommentPage = z.object({
   items: z.array(Comment),
   nextCursor: z.string().nullable(),
+  eventSeq: z.number().int(),
 });
 
 export type CommentPage = z.infer<typeof CommentPage>;

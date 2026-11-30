@@ -19,6 +19,7 @@ export async function listComments(
 ): Promise<CommentPage> {
   const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
   await loadBear(repos.bears, bearId);
+  const eventSeq = await repos.commentEvents.latestSeq(bearId);
   const page = await repos.comments.listByBear(bearId, {
     limit: query.limit,
     cursor,
@@ -26,6 +27,7 @@ export async function listComments(
   return {
     items: page.items,
     nextCursor: page.nextCursor === null ? null : encodeCursor(page.nextCursor),
+    eventSeq,
   };
 }
 

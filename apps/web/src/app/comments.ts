@@ -15,7 +15,16 @@ export interface Comment {
 export interface CommentPage {
   items: Comment[];
   nextCursor: string | null;
+  // The last change included in this list; the stream starts after it.
+  eventSeq: number;
 }
+
+export interface CommentStreamHandlers {
+  created: (comment: Comment) => void;
+  deleted: (id: string) => void;
+}
+
+const REOPEN_MS = 3000;
 
 // What the comment form sends to the API.
 export interface NewComment {
@@ -80,4 +89,57 @@ export async function reportComment(id: string): Promise<Comment> {
   }
   // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the API validated the data with zod.
   return (await res.json()) as Comment;
+}
+
+// Live comments of one bear (SSE). Returns the function that closes it.
+export function openCommentStream(
+  bearId: string,
+  after: number,
+  handlers: CommentStreamHandlers
+): () => void {
+  let lastSeq = after;
+  let source: EventSource | null = null;
+  let reopenTimer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
+
+  const listen = (
+    target: EventSource,
+    type: string,
+    handle: (data: unknown) => void
+  ): void => {
+    target.addEventListener(type, (event: MessageEvent<unknown>) => {
+      if (typeof event.data !== 'string') return;
+      lastSeq = Number(event.lastEventId);
+      handle(JSON.parse(event.data));
+    });
+  };
+
+  const open = (): void => {
+    // The browser's own retries send Last-Event-ID; a reopen uses ?after=.
+    const target = new EventSource(
+      apiUrl(
+        `/api/bears/${encodeURIComponent(bearId)}/comments/stream?after=${lastSeq}`
+      )
+    );
+    listen(target, 'comment.created', (data) => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the API validated the data with zod.
+      handlers.created(data as Comment);
+    });
+    listen(target, 'comment.deleted', (data) => {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the API validated the data with zod.
+      handlers.deleted((data as { id: string }).id);
+    });
+    target.addEventListener('error', () => {
+      if (closed || target.readyState !== EventSource.CLOSED) return;
+      reopenTimer = setTimeout(open, REOPEN_MS);
+    });
+    source = target;
+  };
+
+  open();
+  return () => {
+    closed = true;
+    if (reopenTimer !== null) clearTimeout(reopenTimer);
+    source?.close();
+  };
 }

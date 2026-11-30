@@ -16,6 +16,7 @@ import {
   createComment,
   deleteComment,
   loadComments,
+  openCommentStream,
   reportComment,
 } from '../comments';
 import { errorMessage } from '../problem';
@@ -41,12 +42,22 @@ export class CommentsSection implements OnInit, OnDestroy {
 
   // Cancels the loading request if this component is destroyed first.
   private readonly abortController = new AbortController();
+  private closeStream: (() => void) | null = null;
 
   ngOnInit(): void {
     loadComments(this.bearId(), null, this.abortController.signal)
       .then((page) => {
         this.comments.set(page.items);
         this.nextCursor.set(page.nextCursor);
+        // Live from here on: every change after the loaded list.
+        this.closeStream = openCommentStream(this.bearId(), page.eventSeq, {
+          created: (comment) => {
+            this.addComment(comment);
+          },
+          deleted: (id) => {
+            this.removeComment(id);
+          },
+        });
       })
       .catch((error: unknown) => {
         if (this.abortController.signal.aborted) return;
@@ -56,6 +67,7 @@ export class CommentsSection implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.abortController.abort();
+    this.closeStream?.();
   }
 
   protected onToggleComments(): void {
@@ -85,8 +97,7 @@ export class CommentsSection implements OnInit, OnDestroy {
     createComment(this.bearId(), newComment)
       .then((comment) => {
         this.errorMessage.set(null);
-        // Newest first, like the API.
-        this.comments.update((comments) => [comment, ...comments]);
+        this.addComment(comment);
       })
       .catch((error: unknown) => {
         this.showError('Your comment could not be saved.', error);
@@ -97,9 +108,7 @@ export class CommentsSection implements OnInit, OnDestroy {
     deleteComment(id)
       .then(() => {
         this.errorMessage.set(null);
-        this.comments.update((comments) =>
-          comments.filter((comment) => comment.id !== id)
-        );
+        this.removeComment(id);
       })
       .catch((error: unknown) => {
         this.showError('The comment could not be deleted.', error);
@@ -121,6 +130,20 @@ export class CommentsSection implements OnInit, OnDestroy {
       .catch((error: unknown) => {
         this.showError('The comment could not be reported.', error);
       });
+  }
+
+  private addComment(comment: Comment): void {
+    this.comments.update((comments) =>
+      comments.some((existing) => existing.id === comment.id)
+        ? comments
+        : [comment, ...comments]
+    );
+  }
+
+  private removeComment(id: string): void {
+    this.comments.update((comments) =>
+      comments.filter((comment) => comment.id !== id)
+    );
   }
 
   // Shows the problem's detail, e.g. "Your comment could not be saved:
