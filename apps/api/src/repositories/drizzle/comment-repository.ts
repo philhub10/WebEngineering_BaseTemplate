@@ -93,8 +93,8 @@ export class DrizzleCommentRepository implements CommentRepository {
     return toComment(row);
   }
 
-  async delete(id: string, actor: Actor): Promise<boolean> {
-    const [deleted] = await this.db
+  async delete(id: string, actor: Actor): Promise<Comment | null> {
+    const [row] = await this.db
       .delete(comments)
       .where(
         and(
@@ -104,8 +104,8 @@ export class DrizzleCommentRepository implements CommentRepository {
             : eq(comments.authorId, actor.id)
         )
       )
-      .returning({ id: comments.id });
-    return deleted !== undefined;
+      .returning();
+    return row === undefined ? null : toComment(row);
   }
 
   async findById(

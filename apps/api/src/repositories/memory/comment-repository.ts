@@ -85,15 +85,16 @@ export class MemoryCommentRepository implements CommentRepository {
     return await Promise.resolve(comment);
   }
 
-  async delete(id: string, actor: Actor): Promise<boolean> {
+  async delete(id: string, actor: Actor): Promise<Comment | null> {
     const comment = this.comments.get(id);
     if (
       comment === undefined ||
       (actor.role !== 'moderator' && comment.authorId !== actor.id)
     ) {
-      return false;
+      return null;
     }
-    return await Promise.resolve(this.comments.delete(id));
+    this.comments.delete(id);
+    return await Promise.resolve(comment);
   }
 
   async findById(id: string): Promise<Comment | null> {

@@ -5,6 +5,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -12,6 +13,7 @@ import {
 
 const MILLISECOND_PRECISION = 3;
 const NO_REPORTS = 0;
+const NO_EVENTS = 0;
 
 export const bears = pgTable('bears', {
   id: text('id').primaryKey(),
@@ -20,6 +22,7 @@ export const bears = pgTable('bears', {
   imageUrl: text('image_url'),
   range: text('range').notNull(),
   position: integer('position').notNull(),
+  eventSeq: integer('event_seq').notNull().default(NO_EVENTS),
   fetchedAt: timestamp('fetched_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -67,6 +70,33 @@ export const comments = pgTable(
       sql`char_length(${table.text}) BETWEEN 1 AND 2000`
     ),
     check('comments_report_count_non_negative', sql`${table.reportCount} >= 0`),
+  ]
+);
+
+export const commentEvents = pgTable(
+  'comment_events',
+  {
+    bearId: text('bear_id')
+      .notNull()
+      .references(() => bears.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull(),
+    type: text('type', {
+      enum: ['comment.created', 'comment.deleted'],
+    }).notNull(),
+    payload: jsonb('payload').notNull(),
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      precision: MILLISECOND_PRECISION,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.bearId, table.seq] }),
+    check(
+      'comment_events_type_valid',
+      sql`${table.type} IN ('comment.created', 'comment.deleted')`
+    ),
   ]
 );
 

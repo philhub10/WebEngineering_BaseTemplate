@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { authPlugin } from './plugins/auth.js';
 import { bearCachePlugin } from './plugins/bear-cache.js';
 import { bearsChangedPlugin } from './plugins/bears-changed.js';
+import { commentBusPlugin } from './plugins/comment-bus.js';
 import { configPlugin } from './plugins/config.js';
 import { corsPlugin } from './plugins/cors.js';
 import { dbPlugin } from './plugins/db.js';
@@ -113,6 +114,7 @@ export function buildApp(
   void app.register(bearsChangedPlugin, {
     enabled: dependencies.repos === undefined,
   });
+  void app.register(commentBusPlugin);
   void app.register(securityHeadersPlugin);
   void app.register(httpCachePlugin);
   void app.register(rateLimitPlugin);

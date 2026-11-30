@@ -54,7 +54,7 @@ export const commentRoutes: FastifyPluginCallback = (app, _options, done) => {
     },
     async (request, reply) => {
       const comment = await createComment(
-        app.repos,
+        { repos: app.repos, bus: app.commentBus },
         request.params.id,
         request.body,
         authenticatedUser(request)
@@ -88,7 +88,7 @@ export const commentRoutes: FastifyPluginCallback = (app, _options, done) => {
     },
     async (request, reply) => {
       await deleteComment(
-        app.repos,
+        { repos: app.repos, bus: app.commentBus },
         request.params.commentId,
         authenticatedUser(request)
       );

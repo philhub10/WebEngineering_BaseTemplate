@@ -1,5 +1,6 @@
 import { decodeCursor, encodeCursor } from '../cursor.js';
 import { NotFoundError } from '../errors.js';
+import type { CommentBus } from '../events/comment-bus.js';
 import type { Actor, CommentSubject } from '../auth/policy.js';
 import type { CommentReports } from '../repositories/comment-repository.js';
 import type { Repos } from '../repositories/index.js';
@@ -28,14 +29,29 @@ export async function listComments(
   };
 }
 
+export interface CommentWriteDeps {
+  repos: Repos;
+  bus: CommentBus;
+}
+
+// Comment and event in one transaction
 export async function createComment(
-  repos: Repos,
+  { repos, bus }: CommentWriteDeps,
   bearId: string,
   input: NewComment,
   author: Actor
 ): Promise<Comment> {
   await loadBear(repos.bears, bearId);
-  return await repos.comments.create(bearId, input, author.id);
+  const { comment, event } = await repos.transaction(async (tx) => {
+    const created = await tx.comments.create(bearId, input, author.id);
+    const appended = await tx.commentEvents.append(bearId, {
+      type: 'comment.created',
+      data: created,
+    });
+    return { comment: created, event: appended };
+  });
+  bus.publish(event);
+  return comment;
 }
 
 export async function loadCommentSubject(
@@ -50,13 +66,21 @@ export async function loadCommentSubject(
 }
 
 export async function deleteComment(
-  repos: Repos,
+  { repos, bus }: CommentWriteDeps,
   id: string,
   actor: Actor
 ): Promise<void> {
-  if (!(await repos.comments.delete(id, actor))) {
-    throw new NotFoundError(`No comment with id "${id}"`);
-  }
+  const event = await repos.transaction(async (tx) => {
+    const deleted = await tx.comments.delete(id, actor);
+    if (deleted === null) {
+      throw new NotFoundError(`No comment with id "${id}"`);
+    }
+    return await tx.commentEvents.append(deleted.bearId, {
+      type: 'comment.deleted',
+      data: { id },
+    });
+  });
+  bus.publish(event);
 }
 
 const HIDE_AT_REPORTS = 3;

@@ -27,7 +27,7 @@ export interface CommentRepository {
     input: NewComment,
     authorId: string
   ) => Promise<Comment>;
-  delete: (id: string, actor: Actor) => Promise<boolean>;
+  delete: (id: string, actor: Actor) => Promise<Comment | null>;
   findById: (
     id: string,
     options?: { lock: boolean }
