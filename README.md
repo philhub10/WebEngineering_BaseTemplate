@@ -1234,7 +1234,46 @@ Support an `Idempotency-Key` header on `POST /api/bears/:id/comments`: store key
 
 **Done:** a script sends the same POST 20 times concurrently with one key, exactly one comment exists and all 20 responses are identical; re-running a completed job changes nothing.
 
+**20 concurrent POSTs with one key** (API running, e.g. `npm run dev`):
+```bash
+npm run idempotency:storm
+```
+```
+20 concurrent POSTs with Idempotency-Key e85e40f9-e781-4d20-9c49-69af92d5fa76
+  HTTP 201: 20 responses
+  distinct bodies:    1 (expected 1)
+  comments in the db: 1 (expected 1)
+OK
+```
+
+Same key, other body:
+```bash
+curl -s -b lena.txt -X POST localhost:3000/api/bears/ursus-arctos/comments -H 'content-type: application/json' -H 'idempotency-key: demo-key-0001' -d '{"author":"Lena","text":"Only once"}'
+curl -i -b lena.txt -X POST localhost:3000/api/bears/ursus-arctos/comments -H 'content-type: application/json' -H 'idempotency-key: demo-key-0001' -d '{"author":"Lena","text":"Changed"}'
+```
+The second answer is a 422 problem.
+
+**Re-running a completed job changes nothing.** Job 3 hid a comment at 07:59:09; put it back to `queued`:
+```bash
+podman compose exec db psql -U bears -d bears -c "UPDATE jobs SET status = 'queued', run_at = now() WHERE id = 3;"
+```
+```json
+{"jobId":3,"type":"moderate-comment","attempt":2,"msg":"job claimed"}
+{"jobId":3,"type":"moderate-comment","attempt":2,"msg":"job done"}
+```
+```bash
+podman compose exec db psql -U bears -d bears -c "SELECT j.id, j.status, j.attempts, c.hidden_at FROM jobs j JOIN comments c ON c.id = (j.payload->>'commentId')::uuid WHERE j.id = 3;"
+```
+The second run was at 08:37:30; `hidden_at` still holds the time of the first run.
+
 **Theory question:** Why is exactly-once delivery impossible end to end, and how do idempotent operations give the same guarantee in practice? Connect this to the idempotent HTTP methods from Playground 4 and to the retries in Task 4.
+
+> **Answer:**
+>
+> * **Why impossible:** the effect and its acknowledgement happen in two places. If the answer gets lost (timeout, crash, network), the sender can't tell "never arrived" from "done, answer lost". Retrying risks a duplicate and not retrying risks a loss.
+> * **What works instead:** at-least-once delivery plus idempotent operations. Duplicates still arrive but have no additional effect.
+> * **HTTP (Playground 4):** `GET`, `PUT` and `DELETE` are idempotent by definition, so clients and proxies may retry them. `POST` is not; the `Idempotency-Key` makes it so.
+> * **Queue (Task 4):** the worker works first and marks done after, so a crash in between runs the job again. The moderation handler checks the state ("already hidden?") in code and in the `WHERE`, so the second run changes nothing.
 
 ---
 

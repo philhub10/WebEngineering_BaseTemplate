@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { setup, signIn } from './helpers.js';
+import { createMemoryRepos } from '../src/repositories/memory/index.js';
+import { fixture, setup, signIn } from './helpers.js';
 import type { Session } from './helpers.js';
 
 const URL = '/api/bears/ursus-arctos/comments';
@@ -69,6 +70,24 @@ describe('Idempotency-Key on POST comments', () => {
     expect(new Set(responses.map((res) => res.body)).size).toBe(1);
     expect(await commentCount(app)).toBe(1);
     expect(events).toBe(1);
+  });
+
+  it('enqueues one moderation job for 20 duplicates', async () => {
+    const repos = createMemoryRepos(fixture);
+    const enqueue = repos.jobs.enqueue.bind(repos.jobs);
+    let enqueued = 0;
+    repos.jobs.enqueue = async (job) => {
+      enqueued += 1;
+      return await enqueue(job);
+    };
+    const app = await setup(repos);
+    const lena = await signIn(app, 'lena@example.com');
+
+    await Promise.all(
+      Array.from({ length: 20 }, async () => await post(app, lena, KEY))
+    );
+
+    expect(enqueued).toBe(1);
   });
 
   it('scopes keys per user', async () => {

@@ -161,6 +161,24 @@ describe('worker', () => {
     });
   });
 
+  it('changes nothing when a completed job runs again', async () => {
+    const repos = createMemoryRepos(fixture);
+    const { commentId, jobId } = await commentWithJob(repos, 'spam');
+    await processNext(repos, log);
+    const afterFirstRun = await repos.comments.findById(commentId);
+
+    // Redelivered, e.g. the worker died between the work and markDone.
+    await repos.jobs.markFailed(jobId, 'redelivered', 0);
+    advance(SECOND);
+    expect(await processNext(repos, log)).toBe(true);
+
+    expect(await repos.comments.findById(commentId)).toEqual(afterFirstRun);
+    expect(await repos.jobs.findById(jobId)).toMatchObject({
+      status: 'done',
+      attempts: 2,
+    });
+  });
+
   it('runs jobs until it is stopped', async () => {
     const repos = createMemoryRepos(fixture);
     const { jobId } = await commentWithJob(repos, 'spam');
