@@ -101,6 +101,14 @@ export class MemoryCommentRepository implements CommentRepository {
     return await Promise.resolve(this.comments.get(id) ?? null);
   }
 
+  async hide(id: string): Promise<boolean> {
+    const comment = this.comments.get(id);
+    if (comment === undefined) return false;
+    if (comment.hiddenAt !== null) return false;
+    this.comments.set(id, { ...comment, hiddenAt: new Date().toISOString() });
+    return await Promise.resolve(true);
+  }
+
   async updateReports(
     id: string,
     reports: CommentReports

@@ -117,6 +117,16 @@ export class DrizzleCommentRepository implements CommentRepository {
     return row === undefined ? null : toComment(row);
   }
 
+  async hide(id: string): Promise<boolean> {
+    // "Not hidden yet" in the WHERE too: a second run changes nothing.
+    const [row] = await this.db
+      .update(comments)
+      .set({ hiddenAt: sql`now()` })
+      .where(and(eq(comments.id, id), isNull(comments.hiddenAt)))
+      .returning({ id: comments.id });
+    return row !== undefined;
+  }
+
   async updateReports(
     id: string,
     { reportCount, hiddenAt }: CommentReports

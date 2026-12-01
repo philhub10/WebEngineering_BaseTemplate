@@ -32,6 +32,8 @@ export interface CommentRepository {
     id: string,
     options?: { lock: boolean }
   ) => Promise<Comment | null>;
+  // Sets hidden_at once; false if missing or already hidden.
+  hide: (id: string) => Promise<boolean>;
   updateReports: (
     id: string,
     reports: CommentReports

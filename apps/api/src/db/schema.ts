@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   index,
   integer,
@@ -14,6 +15,7 @@ import {
 const MILLISECOND_PRECISION = 3;
 const NO_REPORTS = 0;
 const NO_EVENTS = 0;
+const NO_ATTEMPTS = 0;
 
 export const bears = pgTable('bears', {
   id: text('id').primaryKey(),
@@ -141,4 +143,41 @@ export const sessions = pgTable(
   },
   // For the cleanup of expired rows.
   (table) => [index('sessions_expires_idx').on(table.expiresAt)]
+);
+
+// Job queue: a worker claims queued rows with FOR UPDATE SKIP LOCKED.
+export const jobs = pgTable(
+  'jobs',
+  {
+    id: bigint('id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
+    type: text('type').notNull(),
+    payload: jsonb('payload').notNull(),
+    status: text('status', { enum: ['queued', 'running', 'done', 'dead'] })
+      .notNull()
+      .default('queued'),
+    attempts: integer('attempts').notNull().default(NO_ATTEMPTS),
+    runAt: timestamp('run_at', {
+      withTimezone: true,
+      precision: MILLISECOND_PRECISION,
+    })
+      .notNull()
+      .defaultNow(),
+    lockedAt: timestamp('locked_at', {
+      withTimezone: true,
+      precision: MILLISECOND_PRECISION,
+    }),
+    lastError: text('last_error'),
+  },
+  (table) => [
+    index('jobs_ready_idx')
+      .on(table.runAt)
+      .where(sql`${table.status} = 'queued'`),
+    check(
+      'jobs_status_valid',
+      sql`${table.status} IN ('queued', 'running', 'done', 'dead')`
+    ),
+    check('jobs_attempts_non_negative', sql`${table.attempts} >= 0`),
+  ]
 );

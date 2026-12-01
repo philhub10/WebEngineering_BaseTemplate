@@ -50,6 +50,12 @@ export async function createComment(
       type: 'comment.created',
       data: created,
     });
+    // Moderation runs later in the worker; same transaction: no lost job,
+    // no job for a rolled-back comment.
+    await tx.jobs.enqueue({
+      type: 'moderate-comment',
+      payload: { commentId: created.id },
+    });
     return { comment: created, event: appended };
   });
   bus.publish(event);

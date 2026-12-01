@@ -1169,7 +1169,64 @@ Create a `jobs` table (id, type, payload, status, attempts, run_at, locked_at, l
 
 **Done:** creating a comment enqueues a job that completes asynchronously; killing the worker in the middle of a job and restarting it completes the job; a job that always fails ends in `dead` after three attempts.
 
+**1. A comment enqueues a job that completes asynchronously**
+
+```bash
+curl -s -X POST localhost:3000/api/auth/register -H 'content-type: application/json' -d '{"email":"lena@example.org","password":"correct horse battery staple"}'
+```
+```bash
+curl -s -c lena.txt -X POST localhost:3000/api/auth/login -H 'content-type: application/json' -d '{"email":"lena@example.org","password":"correct horse battery staple"}'
+```
+```bash
+curl -s -b lena.txt -X POST localhost:3000/api/bears/ursus-arctos/comments -H 'content-type: application/json' -d '{"author":"Lena","text":"Best casino deals"}'
+```
+```bash
+podman compose logs worker --tail 2
+```
+```json
+{"jobId":3,"type":"moderate-comment","attempt":1,"msg":"job claimed"}
+{"jobId":3,"type":"moderate-comment","attempt":1,"msg":"job done"}
+```
+**2. Kill the worker in the middle of a job, restart it, the job completes**
+```bash
+JOB_VISIBILITY_TIMEOUT_MS=30000 JOB_DEMO_DELAY_MS=20000 podman compose up -d --force-recreate worker
+```
+Write a comment, then within 20 s after `job claimed`:
+```bash
+podman compose kill -s SIGKILL worker
+podman compose start worker
+```
+```json
+{"jobId":5,"attempt":1,"msg":"job claimed"}
+{"visibilityTimeoutMs":30000,"demoDelayMs":20000,"msg":"worker started"}
+{"released":1,"msg":"released stale jobs"}
+{"jobId":5,"attempt":2,"msg":"job claimed"}
+{"jobId":5,"attempt":2,"msg":"job done"}
+```
+**3. A job that always fails ends in `dead`**
+
+A job whose `commentId` is not a UUID fails the payload validation every time (worker back to normal first):
+```bash
+podman compose up -d --force-recreate worker
+```
+```bash
+podman compose exec db psql -U bears -d bears -c "INSERT INTO jobs (type, payload) VALUES ('moderate-comment', '{\"commentId\": \"not-a-uuid\"}') RETURNING id;"
+```
+```json
+{"jobId":6,"attempt":1,"err":"ZodError: Invalid UUID","msg":"job failed, retrying"}
+{"jobId":6,"attempt":2,"err":"ZodError: Invalid UUID","msg":"job failed, retrying"}
+{"jobId":6,"attempt":3,"err":"ZodError: Invalid UUID","msg":"job dead"}
+```
 **Theory question:** Why not do the work in the request? Explain at-least-once versus at-most-once delivery, why `SKIP LOCKED` is needed, what a visibility timeout is, and when you would switch to a broker such as Redis with BullMQ or RabbitMQ.
+
+> **Answer:**
+>
+> * **Not in the request:** the user would wait for work that is not part of the answer (moderation, e-mail, an upstream call). A crash after the 201 loses it and a request can't retry in 10 minutes.
+> * **At-most-once:** mark done, then work. A crash in between loses the job.
+> * **At-least-once:** work, then mark done. A crash in between runs the job again. The queue of this app does this, so handlers must be idempotent.
+> * **`SKIP LOCKED`:** `FOR UPDATE` alone keeps two workers from taking the same job, but the second one waits for the first one's lock. `SKIP LOCKED` lets it take the next free job instead, so workers run in parallel.
+> * **Visibility timeout:** a claimed job is invisible to others only for a while (`locked_at`). If its worker dies, the job goes back to `queued` after the timeout.
+> * **When a broker:** much higher throughput, fan-out to many consumers, routing, consumers in other languages, or a team that already runs one.
 
 #### Task 5: Idempotency end to end
 
