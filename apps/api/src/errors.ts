@@ -42,6 +42,13 @@ export class ConflictError extends AppError {
   readonly title = 'Conflict';
 }
 
+export class UnprocessableEntityError extends AppError {
+  override name = 'UnprocessableEntityError';
+  readonly status = 422;
+  readonly type = `${PROBLEM_BASE}/unprocessable`;
+  readonly title = 'Unprocessable request';
+}
+
 export class TooManyRequestsError extends AppError {
   override name = 'TooManyRequestsError';
   readonly status = 429;

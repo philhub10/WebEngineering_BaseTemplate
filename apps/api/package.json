@@ -21,7 +21,8 @@
     "db:seed": "tsx --env-file-if-exists=../../.env src/db/seed.ts",
     "db:seed:comments": "tsx --env-file-if-exists=../../.env src/db/seed-comments.ts",
     "report:storm": "tsx --env-file-if-exists=../../.env scripts/report-storm.ts",
-    "brute:force": "tsx scripts/brute-force.ts"
+    "brute:force": "tsx scripts/brute-force.ts",
+    "idempotency:storm": "tsx --env-file-if-exists=../../.env scripts/idempotency-storm.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

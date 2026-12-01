@@ -49,18 +49,52 @@ export async function loadComments(
   return (await res.json()) as CommentPage;
 }
 
+const POST_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 1000;
+const SERVER_ERROR = 500;
+const FIRST_ATTEMPT = 1;
+
+async function sleep(ms: number): Promise<void> {
+  // eslint-disable-next-line promise/avoid-new -- the browser has no promise-based timer
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+// Retries network errors and 5xx (e.g. 502 from the proxy); 4xx is final.
+async function sendWithRetries(
+  send: () => Promise<Response>,
+  attempt = FIRST_ATTEMPT
+): Promise<Response> {
+  const last = attempt >= POST_ATTEMPTS;
+  try {
+    const res = await send();
+    if (res.status < SERVER_ERROR || last) return res;
+  } catch (error) {
+    if (last) throw error;
+  }
+  await sleep(RETRY_DELAY_MS * attempt);
+  return await sendWithRetries(send, attempt + FIRST_ATTEMPT);
+}
+
+// One Idempotency-Key per submit (the user's intent), reused by every retry:
+// a POST whose answer got lost is retried without creating the comment twice.
 export async function createComment(
   bearId: string,
   newComment: NewComment
 ): Promise<Comment> {
-  const res = await fetch(
-    apiUrl(`/api/bears/${encodeURIComponent(bearId)}/comments`),
-    {
-      ...withCookie,
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(newComment),
-    }
+  const key = crypto.randomUUID();
+  const res = await sendWithRetries(
+    async () =>
+      await fetch(apiUrl(`/api/bears/${encodeURIComponent(bearId)}/comments`), {
+        ...withCookie,
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': key,
+        },
+        body: JSON.stringify(newComment),
+      })
   );
   if (!res.ok) {
     throw await toApiError(res);

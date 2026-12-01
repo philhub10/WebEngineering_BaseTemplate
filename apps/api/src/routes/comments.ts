@@ -10,6 +10,7 @@ import {
   CommentsQuery,
   NewComment,
 } from '../schemas/comment.js';
+import { IdempotencyKey } from '../schemas/idempotency.js';
 import { NoBody } from '../schemas/no-body.js';
 import { problemResponses } from '../schemas/problem.js';
 import {
@@ -19,6 +20,7 @@ import {
   loadCommentSubject,
   reportComment,
 } from '../services/comments.js';
+import { fingerprint } from '../services/idempotency.js';
 
 const OK = 200;
 const CREATED = 201;
@@ -48,16 +50,36 @@ export const commentRoutes: FastifyPluginCallback = (app, _options, done) => {
       preHandler: [requireAuth, authorize('comment:create')],
       schema: {
         params: z.object({ id: BearId }),
+        // Loose: Fastify replaces request.headers with the validated value.
+        headers: z.looseObject({
+          'idempotency-key': IdempotencyKey.optional(),
+        }),
         body: NewComment,
         response: { [CREATED]: Comment, ...problemResponses },
       },
     },
     async (request, reply) => {
+      const {
+        headers: { 'idempotency-key': key },
+      } = request;
       const comment = await createComment(
         { repos: app.repos, bus: app.commentBus },
-        request.params.id,
-        request.body,
-        authenticatedUser(request)
+        {
+          bearId: request.params.id,
+          input: request.body,
+          author: authenticatedUser(request),
+          idempotency:
+            key === undefined
+              ? null
+              : {
+                  key,
+                  fingerprint: fingerprint(
+                    request.method,
+                    request.url,
+                    request.body
+                  ),
+                },
+        }
       );
       return await reply
         .code(CREATED)

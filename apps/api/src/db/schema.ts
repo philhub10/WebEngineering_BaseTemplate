@@ -181,3 +181,30 @@ export const jobs = pgTable(
     check('jobs_attempts_non_negative', sql`${table.attempts} >= 0`),
   ]
 );
+
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    statusCode: integer('status_code'),
+    response: jsonb('response'),
+    createdAt: timestamp('created_at', {
+      withTimezone: true,
+      precision: MILLISECOND_PRECISION,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.key] }),
+    index('idempotency_keys_created_idx').on(table.createdAt),
+    check(
+      'idempotency_keys_key_length',
+      sql`char_length(${table.key}) BETWEEN 8 AND 64`
+    ),
+  ]
+);

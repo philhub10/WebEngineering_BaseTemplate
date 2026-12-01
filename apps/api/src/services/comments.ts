@@ -1,15 +1,20 @@
 import { decodeCursor, encodeCursor } from '../cursor.js';
-import { NotFoundError } from '../errors.js';
+import {
+  ConflictError,
+  NotFoundError,
+  UnprocessableEntityError,
+} from '../errors.js';
 import type { CommentBus } from '../events/comment-bus.js';
 import type { Actor, CommentSubject } from '../auth/policy.js';
 import type { CommentReports } from '../repositories/comment-repository.js';
 import type { Repos } from '../repositories/index.js';
+import { Comment } from '../schemas/comment.js';
 import type {
-  Comment,
   CommentPage,
   CommentsQuery,
   NewComment,
 } from '../schemas/comment.js';
+import type { IdempotencyRequest } from '../schemas/idempotency.js';
 import { loadBear } from './bears.js';
 
 export async function listComments(
@@ -36,15 +41,50 @@ export interface CommentWriteDeps {
   bus: CommentBus;
 }
 
-// Comment and event in one transaction
+export interface CreateCommentRequest {
+  bearId: string;
+  input: NewComment;
+  author: Actor;
+  idempotency: IdempotencyRequest | null;
+}
+
+const CREATED = 201;
+
+// A known key: the stored comment, or 422 for another body. A new key: null,
+// and the key is reserved in this transaction.
+async function replayOrReserve(
+  tx: Repos,
+  userId: string,
+  { key, fingerprint }: IdempotencyRequest
+): Promise<Comment | null> {
+  if (await tx.idempotencyKeys.claim(userId, key, fingerprint)) return null;
+  // The twin waited for the first commit, so the response is normally there.
+  const saved = await tx.idempotencyKeys.find(userId, key);
+  if (saved === null) {
+    throw new ConflictError('This Idempotency-Key is being processed.');
+  }
+  if (saved.fingerprint !== fingerprint) {
+    throw new UnprocessableEntityError(
+      'This Idempotency-Key was already used with a different request.'
+    );
+  }
+  if (saved.response === null) {
+    throw new ConflictError('This Idempotency-Key is being processed.');
+  }
+  return Comment.parse(saved.response.body);
+}
+
+// Comment, event, job and the idempotency key in one transaction
 export async function createComment(
   { repos, bus }: CommentWriteDeps,
-  bearId: string,
-  input: NewComment,
-  author: Actor
+  { bearId, input, author, idempotency }: CreateCommentRequest
 ): Promise<Comment> {
   await loadBear(repos.bears, bearId);
   const { comment, event } = await repos.transaction(async (tx) => {
+    if (idempotency !== null) {
+      const replayed = await replayOrReserve(tx, author.id, idempotency);
+      if (replayed !== null) return { comment: replayed, event: null };
+    }
     const created = await tx.comments.create(bearId, input, author.id);
     const appended = await tx.commentEvents.append(bearId, {
       type: 'comment.created',
@@ -56,9 +96,15 @@ export async function createComment(
       type: 'moderate-comment',
       payload: { commentId: created.id },
     });
+    if (idempotency !== null) {
+      await tx.idempotencyKeys.saveResponse(author.id, idempotency.key, {
+        statusCode: CREATED,
+        body: created,
+      });
+    }
     return { comment: created, event: appended };
   });
-  bus.publish(event);
+  if (event !== null) bus.publish(event); // a replay announces nothing new
   return comment;
 }
 

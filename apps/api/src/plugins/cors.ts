@@ -8,7 +8,7 @@ const corsConfig: FastifyPluginAsync = async (app) => {
   await app.register(cors, {
     origin: app.config.CORS_ORIGINS,
     methods: ['GET', 'POST', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-request-id'],
+    allowedHeaders: ['content-type', 'x-request-id', 'idempotency-key'],
     exposedHeaders: ['location', 'x-request-id', 'retry-after'],
     credentials: true,
     maxAge: PREFLIGHT_MAX_AGE_SECONDS,
